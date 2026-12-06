@@ -14,8 +14,8 @@ export DEPLOY_PYTHON=1
 export DEPLOY_QT=1
 # TagStudio grabs video frames with OpenCV's FFmpeg backend and decodes audio
 # with the ffmpeg binary, it never loads a GStreamer plugin, so do not deploy
-# any of them. The GStreamer libraries still end up in the AppDir because
-# libopencv_videoio and libopencv_gapi link against them
+# any of them. The opencv rebuild in get-dependencies.sh leaves GStreamer out
+# entirely, this is a guard in case something else pulls it back in
 export DEPLOY_GSTREAMER=0
 # TagStudio only needs host GPU drivers, do not bundle Mesa or Vulkan
 export USE_HOST_DRIVERS=1
