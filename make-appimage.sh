@@ -7,24 +7,51 @@ export ARCH
 export OUTPATH=./dist
 export ADD_HOOKS="self-updater.hook"
 export UPINFO="gh-releases-zsync|${GITHUB_REPOSITORY%/*}|${GITHUB_REPOSITORY#*/}|latest|*$ARCH.AppImage.zsync"
-export ICON=https://raw.githubusercontent.com/TagStudioDev/TagStudio/main/src/tagstudio/resources/icon.png
-export DESKTOP=https://raw.githubusercontent.com/TagStudioDev/TagStudio/main/src/tagstudio/resources/tagstudio.desktop
+export ICON=/usr/share/icons/hicolor/512x512/apps/tagstudio.png
+export DESKTOP=/usr/share/applications/tagstudio.desktop
+export STARTUPWMCLASS=tagstudio
+export DEPLOY_PYTHON=1
 export DEPLOY_QT=1
-# the app only needs the host GPU drivers, do not bundle mesa/vulkan
-export USE_HOST_DRIVERS_EXPERIMENTAL=1
+# TagStudio only needs host GPU drivers, do not bundle Mesa or Vulkan
+export USE_HOST_DRIVERS=1
 
 # Deploy dependencies
+# Qt and native Python extension libraries are passed explicitly because
+# /usr/bin/tagstudio is a Python script
 quick-sharun \
-  ./AppDir/bin/tagstudio \
-  /usr/bin/rg \
-  /usr/bin/ffmpeg \
-  /usr/bin/ffprobe
-
-# Ensure PyInstaller finds _internal in shared/bin where quick-sharun moves the binary
-ln -sf ../../bin/_internal ./AppDir/shared/bin/_internal
+	/usr/bin/tagstudio                                            \
+	/usr/bin/rg                                                   \
+	/usr/bin/ffmpeg                                               \
+	/usr/bin/ffprobe                                              \
+	/usr/bin/unrar                                                \
+	/usr/lib/libQt6Core.so*                                       \
+	/usr/lib/libQt6Gui.so*                                        \
+	/usr/lib/libQt6Multimedia.so*                                 \
+	/usr/lib/libQt6MultimediaWidgets.so*                          \
+	/usr/lib/libQt6Network.so*                                    \
+	/usr/lib/libQt6Pdf.so*                                        \
+	/usr/lib/libQt6Svg.so*                                        \
+	/usr/lib/libQt6Widgets.so*                                    \
+	/usr/lib/libpyside6.*.so*                                     \
+	/usr/lib/libshiboken6.*.so*                                   \
+	/usr/lib/python*/lib-dynload/_hashlib.*                       \
+	/usr/lib/python*/lib-dynload/_ssl.*                           \
+	/usr/lib/python*/site-packages/PySide6/QtCore.*.so            \
+	/usr/lib/python*/site-packages/PySide6/QtGui.*.so             \
+	/usr/lib/python*/site-packages/PySide6/QtMultimedia.*.so      \
+	/usr/lib/python*/site-packages/PySide6/QtMultimediaWidgets.*.so \
+	/usr/lib/python*/site-packages/PySide6/QtNetwork.*.so         \
+	/usr/lib/python*/site-packages/PySide6/QtPdf.*.so             \
+	/usr/lib/python*/site-packages/PySide6/QtSvg.*.so             \
+	/usr/lib/python*/site-packages/PySide6/QtWidgets.*.so         \
+	/usr/lib/python*/site-packages/_pillow_heif*.so*              \
+	/usr/lib/python*/site-packages/pillow_jxl/*.so*               \
+	/usr/lib/python*/site-packages/rawpy/*.so*                    \
+	/usr/lib/python*/site-packages/cv2*.so*
 
 # Turn AppDir into AppImage
 quick-sharun --make-appimage
 
-# Test the app
-quick-sharun --simple-test ./dist/*.AppImage
+# Test the app for 12 seconds, if the test fails due to the app
+# having issues running in the CI use --simple-test instead
+quick-sharun --test ./dist/*.AppImage

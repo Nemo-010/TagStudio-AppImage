@@ -7,27 +7,97 @@ ARCH=$(uname -m)
 echo "Installing package dependencies..."
 echo "---------------------------------------------------------------"
 pacman -Syu --noconfirm \
-  ripgrep \
-  libva \
-  libvdpau \
-  pipewire \
-  qt6-base \
-  unrar
+	ffmpeg                     \
+	kvantum                    \
+	libva                      \
+	libvdpau                   \
+	lxqt-qtplugin              \
+	pipewire                   \
+	pipewire-jack              \
+	pyside6                    \
+	python                     \
+	python-audioop-lts         \
+	python-build               \
+	python-chardet             \
+	python-hatchling           \
+	python-humanfriendly         \
+	python-installer           \
+	python-mutagen             \
+	python-numpy               \
+	python-opencv              \
+	python-pillow              \
+	python-pillow-heif         \
+	python-pillow-jpegxl-plugin \
+	python-py7zr               \
+	python-pydantic            \
+	python-pydub               \
+	python-pygments            \
+	python-rarfile             \
+	python-requests            \
+	python-semver              \
+	python-send2trash          \
+	python-sqlalchemy          \
+	python-structlog           \
+	python-toml                \
+	python-typing_extensions   \
+	python-ujson               \
+	python-wcmatch             \
+	python-wheel               \
+	qt6-base                   \
+	qt6-multimedia             \
+	qt6-multimedia-ffmpeg      \
+	qt6-svg                    \
+	qt6-webengine              \
+	qt6ct                      \
+	ripgrep                    \
+	unrar
+
+echo "Installing AUR dependencies..."
+echo "---------------------------------------------------------------"
+(
+	cd /tmp
+	make-aur-package python-rawpy
+	make-aur-package python-srctools
+	make-aur-package python-ffmpeg-python
+)
+rm -rf /tmp/python-rawpy /tmp/python-srctools /tmp/python-ffmpeg-python
+
+echo "Building TagStudio..."
+echo "---------------------------------------------------------------"
+if [ "${DEVEL_RELEASE-}" = 1 ]; then
+	git clone --depth 1 \
+		https://github.com/TagStudioDev/TagStudio.git /tmp/TagStudio
+	VERSION=$(date +%Y%m%d)-$(git -C /tmp/TagStudio rev-parse --short HEAD)
+else
+	TAG=$(curl -fsSI \
+		https://github.com/TagStudioDev/TagStudio/releases/latest \
+		| grep -i '^location:' | awk -F'/' '{print $NF}' | tr -d '\r')
+	VERSION="${TAG#v}"
+	git clone --depth 1 --branch "$TAG" \
+		https://github.com/TagStudioDev/TagStudio.git /tmp/TagStudio
+fi
+echo "$VERSION" > ~/version
+
+(
+	cd /tmp/TagStudio
+	# Disable built-in GitHub update check (AppImage uses self-updater.hook)
+	sed -i 's|logger\.info("\[Core\] Checking for updates\.\.\.")|return None|' \
+		src/tagstudio/core/ts_core.py
+	sed -i 's|self\.check_for_update()|pass|' \
+		src/tagstudio/qt/qt_driver.py
+	# Arch python-opencv does not ship cv2.typing
+	find src/tagstudio -name '*.py' -exec \
+		sed -i 's|from cv2\.typing import MatLike|class MatLike: pass|' {} +
+
+	python -m build --wheel --no-isolation --skip-dependency-check
+	python -m installer dist/*.whl
+	install -Dm644 src/tagstudio/resources/tagstudio.desktop \
+		/usr/share/applications/tagstudio.desktop
+	install -Dm644 src/tagstudio/resources/icon.png \
+		/usr/share/icons/hicolor/512x512/apps/tagstudio.png
+)
+rm -rf /tmp/TagStudio
 
 echo "Installing debloated packages..."
 echo "---------------------------------------------------------------"
 get-debloated-pkgs --add-common --prefer-nano ffmpeg-mini
-
-echo "Downloading TagStudio..."
-echo "---------------------------------------------------------------"
-TAG=$(curl -sI https://github.com/TagStudioDev/TagStudio/releases/latest | grep -i '^location:' | awk -F'/' '{print $NF}' | tr -d '\r')
-VERSION="${TAG#v}"
-echo "$VERSION" >~/version
-
-TARBALL="tagstudio_${TAG}_linux_${ARCH}.tar.gz"
-URL="https://github.com/TagStudioDev/TagStudio/releases/download/${TAG}/${TARBALL}"
-
-mkdir -p ./AppDir/bin
-wget --retry-connrefused --tries=30 "$URL" -O "./$TARBALL"
-tar -xzf "./$TARBALL" -C ./AppDir/bin
-rm -f "./$TARBALL"
