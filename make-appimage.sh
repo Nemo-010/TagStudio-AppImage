@@ -12,6 +12,11 @@ export DESKTOP=/usr/share/applications/tagstudio.desktop
 export STARTUPWMCLASS=tagstudio
 export DEPLOY_PYTHON=1
 export DEPLOY_QT=1
+# TagStudio grabs video frames with OpenCV's FFmpeg backend and decodes audio
+# with the ffmpeg binary, it never loads a GStreamer plugin, so do not deploy
+# any of them. The GStreamer libraries still end up in the AppDir because
+# libopencv_videoio and libopencv_gapi link against them
+export DEPLOY_GSTREAMER=0
 # TagStudio only needs host GPU drivers, do not bundle Mesa or Vulkan
 export USE_HOST_DRIVERS=1
 

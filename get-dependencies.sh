@@ -4,9 +4,19 @@ set -eu
 
 ARCH=$(uname -m)
 
+# only remove packages that are actually installed, which python-* packages
+# makepkg leaves behind depends on what the AUR packages we build need
+_remove_pkgs() {
+	for pkg do
+		if pacman -Qq "$pkg" > /dev/null 2>&1; then
+			pacman -Rdd --noconfirm "$pkg"
+		fi
+	done
+}
+
 echo "Installing package dependencies..."
 echo "---------------------------------------------------------------"
-pacman -Syu --noconfirm \
+pacman -Syu --needed --noconfirm \
 	ffmpeg                     \
 	kvantum                    \
 	libva                      \
@@ -20,7 +30,7 @@ pacman -Syu --noconfirm \
 	python-build               \
 	python-chardet             \
 	python-hatchling           \
-	python-humanfriendly         \
+	python-humanfriendly       \
 	python-installer           \
 	python-mutagen             \
 	python-numpy               \
@@ -101,3 +111,18 @@ rm -rf /tmp/TagStudio
 echo "Installing debloated packages..."
 echo "---------------------------------------------------------------"
 get-debloated-pkgs --add-common --prefer-nano ffmpeg-mini
+
+echo "Removing GStreamer plugins..."
+echo "---------------------------------------------------------------"
+# TagStudio grabs video frames with OpenCV's FFmpeg backend and decodes audio
+# with the ffmpeg binary, it never loads a GStreamer plugin. The 'gstreamer'
+# and 'gst-plugins-base-libs' packages have to stay because libopencv_videoio
+# and libopencv_gapi link against their libraries, the plugins they ship are
+# kept out of the AppDir by DEPLOY_GSTREAMER=0 in make-appimage.sh
+_remove_pkgs \
+	gst-plugins-base     \
+	gst-plugins-good     \
+	gst-plugins-bad      \
+	gst-plugins-bad-libs \
+	gst-plugins-ugly     \
+	gst-libav
