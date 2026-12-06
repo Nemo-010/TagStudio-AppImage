@@ -196,3 +196,28 @@ _remove_pkgs \
 # nothing in TagStudio imports them, the libvtk*.so libraries stay because
 # libopencv_viz links against them
 rm -rf /usr/lib/python*/site-packages/vtkmodules /usr/lib/python*/site-packages/vtk.py
+
+echo "Removing unused PySide6 bindings..."
+echo "---------------------------------------------------------------"
+# pyside6 ships a binding for every Qt module and site-packages is deployed as
+# a whole, TagStudio only imports QtCore, QtGui, QtWidgets, QtNetwork, QtSvg,
+# QtPdf, QtMultimedia and QtMultimediaWidgets. The other bindings (Qt3D,
+# QtCharts, QtWebEngine, QtQuick, QtSql and so on) are 31 MiB of dead weight,
+# and the .pyi stubs next to them are only read by type checkers
+for pydir in /usr/lib/python*/site-packages/PySide6; do
+	if [ ! -d "$pydir" ]; then
+		continue
+	fi
+	(
+		cd "$pydir"
+		for mod in Qt*.cpython-*.so; do
+			case "$mod" in
+				QtCore.*|QtGui.*|QtWidgets.*|QtNetwork.*|QtSvg.*|QtPdf.*|QtMultimedia.*|QtMultimediaWidgets.*) : ;;
+				*) rm -f "$mod" ;;
+			esac
+		done
+		rm -f ./*.pyi
+	)
+done
+# ensurepip only exists to bootstrap pip, an AppImage never installs packages
+rm -rf /usr/lib/python*/ensurepip
