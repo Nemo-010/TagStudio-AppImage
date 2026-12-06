@@ -221,3 +221,10 @@ for pydir in /usr/lib/python*/site-packages/PySide6; do
 done
 # ensurepip only exists to bootstrap pip, an AppImage never installs packages
 rm -rf /usr/lib/python*/ensurepip
+
+echo "Removing unused libheif plugins..."
+echo "---------------------------------------------------------------"
+# libheif ships one plugin per codec, the SVT-AV1 and rav1e ones only encode
+# and TagStudio never writes a file, dropping them also drops the 5.2 MiB
+# encoder library and the 2.9 MiB rav1e library they link against
+rm -f /usr/lib/libheif/libheif-svtenc.so /usr/lib/libheif/libheif-rav1e.so
