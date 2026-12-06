@@ -126,3 +126,73 @@ _remove_pkgs \
 	gst-plugins-bad-libs \
 	gst-plugins-ugly     \
 	gst-libav
+
+echo "Removing build time packages..."
+echo "---------------------------------------------------------------"
+# makepkg installs the build, test and documentation dependencies of the AUR
+# packages above and never removes them, while quick-sharun deploys the whole
+# of site-packages: sphinx (14 MiB), babel (32 MiB), mypy, cython, pytest,
+# meson and imageio are all leftovers of these three builds
+#
+# this has to run after get-debloated-pkgs: ffmpeg-mini still lists vapoursynth
+# as a dependency, so it would be installed right back
+_remove_pkgs \
+	cython                               \
+	meson                                \
+	meson-python                         \
+	mypy                                 \
+	python-ast-serialize                 \
+	python-autocommand                   \
+	python-babel                         \
+	python-build                         \
+	python-cffi                          \
+	python-docutils                      \
+	python-editables                     \
+	python-hatchling                     \
+	python-imageio                       \
+	python-imagesize                     \
+	python-iniconfig                     \
+	python-installer                     \
+	python-jaraco.classes                \
+	python-jaraco.collections            \
+	python-jaraco.context                \
+	python-jaraco.functools              \
+	python-jaraco.text                   \
+	python-jinja                         \
+	python-librt                         \
+	python-markupsafe                    \
+	python-more-itertools                \
+	python-mypy_extensions               \
+	python-orjson                        \
+	python-pathspec                      \
+	python-platformdirs                  \
+	python-pluggy                        \
+	python-pycparser                     \
+	python-pyproject-hooks               \
+	python-pyproject-metadata            \
+	python-pytest                        \
+	python-pytest-mock                   \
+	python-pytz                          \
+	python-roman-numerals-py             \
+	python-setuptools                    \
+	python-snowballstemmer               \
+	python-sphinx                        \
+	python-sphinx_rtd_theme              \
+	python-sphinx-alabaster-theme        \
+	python-sphinxcontrib-applehelp       \
+	python-sphinxcontrib-devhelp         \
+	python-sphinxcontrib-htmlhelp        \
+	python-sphinxcontrib-jquery          \
+	python-sphinxcontrib-jsmath          \
+	python-sphinxcontrib-qthelp          \
+	python-sphinxcontrib-serializinghtml \
+	python-tomlkit                       \
+	python-tqdm                          \
+	python-trove-classifiers             \
+	python-wheel                         \
+	vapoursynth
+
+# the VTK python bindings only come along with opencv's dependency on vtk and
+# nothing in TagStudio imports them, the libvtk*.so libraries stay because
+# libopencv_viz links against them
+rm -rf /usr/lib/python*/site-packages/vtkmodules /usr/lib/python*/site-packages/vtk.py
