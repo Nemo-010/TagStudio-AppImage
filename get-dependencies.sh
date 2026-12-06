@@ -62,6 +62,54 @@ pacman -Syu --needed --noconfirm \
 	ripgrep                    \
 	unrar
 
+echo "Rebuilding opencv with the FFmpeg backend..."
+echo "---------------------------------------------------------------"
+# Arch builds opencv without its FFmpeg videoio backend: the shipped
+# libopencv_videoio has no libavcodec in its NEEDED entries and
+# cv2.getBuildInformation() reports "FFMPEG: NO", so
+# videoio_registry.hasBackend(cv2.CAP_FFMPEG) is False and the
+# cv2.VideoCapture(path, cv2.CAP_FFMPEG) that upstream TagStudio hardcodes
+# fails on every file. Video thumbnails are then never rendered and the preview
+# pane cannot read the resolution of a video.
+#
+# Two more things go at the same time, because they are the bulk of the
+# AppImage: Arch turns vtk and gstreamer on, which puts 157 MiB of libvtk*.so
+# and 7 MiB of libgst*.so into the AppDir, and neither is used by TagStudio.
+# The CUDA and Java targets are dropped as well, their tool chains are
+# gigabytes and neither is shipped.
+PRE_BUILD_CMDS=$(cat <<'EOF'
+sed -i -e '/^  opencv-cuda$/d' -e '/^  python-opencv-cuda$/d' -e '/^  opencv-samples$/d' ./PKGBUILD
+sed -i -e '/^  gst-plugins-base$/d' -e '/^  gst-plugins-base-libs$/d' -e '/^  gstreamer$/d' ./PKGBUILD
+sed -i -e '/^  ant$/d' -e '/^  cuda$/d' -e '/^  cudnn$/d' -e '/^  java-environment$/d' ./PKGBUILD
+sed -i -e '/^  vtk$/d' -e '/^    vtk$/d' ./PKGBUILD
+sed -i '/^  # separate samples package$/d' ./PKGBUILD
+sed -i -e "/^  'opencv-samples: samples'$/d" -e "/^  'vtk: for the viz module'$/d" ./PKGBUILD
+sed -i '/# In general, we want to list all real archs/,/cmake --build build-cuda --verbose/d' ./PKGBUILD
+sed -i '/^package_opencv-cuda() {/,/^}/d' ./PKGBUILD
+sed -i '/^package_python-opencv-cuda() {/,/^}/d' ./PKGBUILD
+sed -i '/^package_opencv-samples() {/,/^}/d' ./PKGBUILD
+sed -i -e '/^  ln -sr "$pkgdir"\/usr\/share\/java\//d' -e '/^  ln -sr "$pkgdir"\/usr\/lib\/{libopencv_java/d' ./PKGBUILD
+sed -i '/^  mv "$pkgdir"\/usr\/share\/opencv5\/samples "$srcdir"/d' ./PKGBUILD
+sed -i -e '/-DBUILD_TESTS=OFF/a\    -DBUILD_JAVA=OFF' -e '/-DBUILD_TESTS=OFF/a\    -DBUILD_EXAMPLES=OFF' ./PKGBUILD
+sed -i -e '/-DBUILD_EXAMPLES=ON/d' -e '/-DINSTALL_C_EXAMPLES=ON/d' -e '/-DINSTALL_PYTHON_EXAMPLES=ON/d' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DWITH_VTK=OFF' -e '/-DWITH_TBB=ON/a\    -DWITH_FFMPEG=ON' ./PKGBUILD
+sed -i -e '/-DWITH_TBB=ON/a\    -DOPENCV_FFMPEG_SKIP_BUILD_CHECK=ON' -e '/-DWITH_TBB=ON/a\    -DWITH_GSTREAMER=OFF' ./PKGBUILD
+EOF
+)
+export PRE_BUILD_CMDS
+(
+	cd /tmp
+	make-aur-package --archlinux-pkg opencv
+)
+unset PRE_BUILD_CMDS
+rm -rf /tmp/opencv
+
+# fail loudly instead of silently shipping the same opencv we started with
+if ! python -c 'import cv2, sys; sys.exit(0 if cv2.videoio_registry.hasBackend(cv2.CAP_FFMPEG) else 1)'; then
+	echo "ERROR: the rebuilt opencv still has no FFmpeg videoio backend!"
+	exit 1
+fi
+
 echo "Installing AUR dependencies..."
 echo "---------------------------------------------------------------"
 (
@@ -110,15 +158,20 @@ rm -rf /tmp/TagStudio
 
 echo "Installing debloated packages..."
 echo "---------------------------------------------------------------"
+# ffmpeg-nano cannot be used here: it is built with --disable-programs, so it
+# ships no ffmpeg nor ffprobe binary, with --disable-encoders and without
+# libavfilter and libavdevice. TagStudio needs ffprobe to probe a file and
+# ffmpeg to decode audio for the wave form thumbnails, which also needs the wav
+# muxer and the pcm encoders
 get-debloated-pkgs --add-common --prefer-nano ffmpeg-mini
 
 echo "Removing GStreamer plugins..."
 echo "---------------------------------------------------------------"
-# TagStudio grabs video frames with OpenCV's FFmpeg backend and decodes audio
-# with the ffmpeg binary, it never loads a GStreamer plugin. The 'gstreamer'
-# and 'gst-plugins-base-libs' packages have to stay because libopencv_videoio
-# and libopencv_gapi link against their libraries, the plugins they ship are
-# kept out of the AppDir by DEPLOY_GSTREAMER=0 in make-appimage.sh
+# TagStudio grabs video frames with OpenCV's FFmpeg backend
+# (cv2.VideoCapture with cv2.CAP_FFMPEG) and decodes audio with the ffmpeg
+# binary, it never loads a GStreamer plugin, so do not deploy any of them.
+# The libraries opencv links against still get deployed, this is a guard in
+# case something else in the dependency tree pulls GStreamer back in
 _remove_pkgs \
 	gst-plugins-base     \
 	gst-plugins-good     \
@@ -193,17 +246,20 @@ _remove_pkgs \
 	vapoursynth
 
 # the VTK python bindings only come along with opencv's dependency on vtk and
-# nothing in TagStudio imports them, the libvtk*.so libraries stay because
-# libopencv_viz links against them
+# nothing in TagStudio imports them. The opencv rebuild above leaves vtk out
+# entirely, this stays as a guard in case something pulls it back in
 rm -rf /usr/lib/python*/site-packages/vtkmodules /usr/lib/python*/site-packages/vtk.py
 
 echo "Removing unused PySide6 bindings..."
 echo "---------------------------------------------------------------"
 # pyside6 ships a binding for every Qt module and site-packages is deployed as
 # a whole, TagStudio only imports QtCore, QtGui, QtWidgets, QtNetwork, QtSvg,
-# QtPdf, QtMultimedia and QtMultimediaWidgets. The other bindings (Qt3D,
-# QtCharts, QtWebEngine, QtQuick, QtSql and so on) are 31 MiB of dead weight,
-# and the .pyi stubs next to them are only read by type checkers
+# QtPdf, QtMultimedia and QtMultimediaWidgets. The other 52 bindings (Qt3D,
+# QtCharts, QtQuick, QtSql and so on) are 26 MiB that nothing imports
+#
+# the .pyi stubs next to them are left alone: they are 4.9 MiB unpacked but
+# only 395 KiB once compressed, not worth the risk of breaking a runtime that
+# inspects them
 for pydir in /usr/lib/python*/site-packages/PySide6; do
 	if [ ! -d "$pydir" ]; then
 		continue
@@ -216,7 +272,6 @@ for pydir in /usr/lib/python*/site-packages/PySide6; do
 				*) rm -f "$mod" ;;
 			esac
 		done
-		rm -f ./*.pyi
 	)
 done
 # ensurepip only exists to bootstrap pip, an AppImage never installs packages
